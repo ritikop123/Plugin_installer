@@ -388,29 +388,72 @@ if (is_dir($scriptsDir)) {
             $c,
             1
         );
-
-        // 2. Add password, passwordConfirmation to parameter destructuring if destructured.
-        $c = preg_replace_callback(
-            '/(\(\s*\{)([^}]*\bfirstname\b[^}]*)(\}\s*(?::\s*[^)=]+)?\)\s*=>)/s',
-            function ($m) {
-                if (strpos($m[2], 'password') !== false) {
-                    return $m[0];
-                }
-                $inner = rtrim($m[2]);
-                $needsComma = ($inner !== '' && substr($inner, -1) !== ',');
-                $inject = ($needsComma ? ', ' : ' ')
-                    . '/* >>> ARIX REGISTER PASSWORD START >>> */ password, passwordConfirmation /* <<< ARIX REGISTER PASSWORD END <<< */';
-                return $m[1] . $inner . $inject . ' ' . $m[3];
-            },
+        $c = preg_replace(
+            '/((?:export\s+)?type\s+\w*Register\w*\s*=\s*\{)/',
+            "$1\n    /* >>> ARIX REGISTER PASSWORD START >>> */\n    password?: string;\n    passwordConfirmation?: string;\n    /* <<< ARIX REGISTER PASSWORD END <<< */",
             $c,
             1
         );
 
+        // 2. Bind password & passwordConfirmation in whichever parameter/destructuring form is used.
+        $boundMode = null; // 'destructured' or 'param:<name>'
+        $destructureInject = function (array $m) use (&$boundMode): string {
+            if (strpos($m[2], 'password') !== false) {
+                $boundMode = 'destructured';
+                return $m[0];
+            }
+            $inner = rtrim($m[2]);
+            $needsComma = ($inner !== '' && substr($inner, -1) !== ',');
+            $inject = ($needsComma ? ', ' : ' ')
+                . '/* >>> ARIX REGISTER PASSWORD START >>> */ password, passwordConfirmation /* <<< ARIX REGISTER PASSWORD END <<< */';
+            $boundMode = 'destructured';
+            return $m[1] . $inner . $inject . ' ' . $m[3];
+        };
+
+        // Form A/B: ({ email, ..., firstname, ... }: ...): Promise<...> => or function ({ ... }) {
+        $c = preg_replace_callback(
+            '/(\(\s*\{)([^}]*\bfirstname\b[^}]*)(\}\s*[^)]*\)\s*(?::(?:(?!=>|[{;]).)*)?\s*(?:=>|\{))/s',
+            $destructureInject,
+            $c,
+            1
+        );
+
+        // Form C: const { email, ..., firstname, ... } = data;
+        if ($boundMode === null) {
+            $c = preg_replace_callback(
+                '/((?:const|let|var)\s*\{)([^}]*\bfirstname\b[^}]*)(\}\s*=)/s',
+                $destructureInject,
+                $c,
+                1
+            );
+        }
+
+        // Form D: Non-destructured object parameter e.g. (data: RegisterData): Promise<...> => ...
+        $paramName = null;
+        if ($boundMode === null) {
+            if (preg_match('/\(\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::\s*[^)=]+)?\)\s*(?::(?:(?!=>|[{;]).)*)?\s*(?:=>|\{)/s', $c, $pm)) {
+                $paramName = $pm[1];
+                $boundMode = 'param';
+            } elseif (preg_match('/\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=>\s*[\{\(]/', $c, $pm)) {
+                $paramName = $pm[1];
+                $boundMode = 'param';
+            }
+        }
+
+        if ($boundMode === null) {
+            fwrite(STDERR, "[✗] Could not determine register parameter binding in {$fp}; keeping original file.\n");
+            continue;
+        }
+
         // 3. Inject password & password_confirmation into the POST /auth/register payload.
+        $payloadInject = ($boundMode === 'param' && $paramName !== null)
+            ? "\n        /* >>> ARIX REGISTER PASSWORD START >>> */\n        password: {$paramName}.password,\n        password_confirmation: {$paramName}.passwordConfirmation ?? {$paramName}.password,\n        /* <<< ARIX REGISTER PASSWORD END <<< */"
+            : "\n        /* >>> ARIX REGISTER PASSWORD START >>> */\n        password,\n        password_confirmation: passwordConfirmation ?? password,\n        /* <<< ARIX REGISTER PASSWORD END <<< */";
+
         $postCount = 0;
         $c = preg_replace(
             '/(\.post(?:\s*<[^>]+>)?\s*\(\s*[\x27\x22]\/auth\/register[\x27\x22]\s*,\s*\{)/',
-            "$1\n        /* >>> ARIX REGISTER PASSWORD START >>> */\n        password,\n        password_confirmation: passwordConfirmation ?? password,\n        /* <<< ARIX REGISTER PASSWORD END <<< */",
+            '$1' . $payloadInject,
             $c,
             1,
             $postCount
@@ -582,6 +625,23 @@ while (preg_match('/\.then\s*\(\s*(?:\(\s*([A-Za-z0-9_]+)\s*(?::[^)]*)?\)|([A-Za
 if (!$thenPatched) {
     $errors[] = 'Could not locate registration .then() handler with register.success-message';
 }
+
+// 3f-2. Guard JSON.parse(error.config.data) in .catch() so non-HTTP errors never freeze setSubmitting.
+$c = preg_replace_callback(
+    '/([ \t]*)((?:const|let|var)\s+([A-Za-z0-9_]+)\s*=\s*JSON\.parse\(\s*([A-Za-z0-9_]+)\.config\.data\s*\)\s*;)/',
+    function ($m) {
+        $indent = $m[1];
+        $origLine = $m[2];
+        $varName = $m[3];
+        $errName = $m[4];
+        return $indent . '// [ARIX-REG-PW-ORIG] ' . $origLine . "\n"
+            . $indent . "/* >>> ARIX REGISTER PASSWORD START >>> */\n"
+            . $indent . "const {$varName} = (() => { try { return JSON.parse({$errName}?.config?.data || ''); } catch { return { username: 'aa', email: 'a@a.a' }; } })();\n"
+            . $indent . '/* <<< ARIX REGISTER PASSWORD END <<< */';
+    },
+    $c,
+    1
+);
 
 // 3g. Inject Password and Confirm Password JSX inputs right after the Email field block.
 $fieldInjected = false;
