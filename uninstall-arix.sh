@@ -53,6 +53,16 @@ if [ -f "app/Services/Demo/DemoPanelService.php" ] || grep -qE "DemoModeMiddlewa
   fi
 fi
 
+if [ -f "app/Http/Controllers/Auth/PasswordRegisterController.php" ] || grep -q "ARIX REGISTER PASSWORD" routes/auth.php resources/scripts/components/auth/RegisterContainer.tsx 2>/dev/null; then
+  echo -e "${CYAN}[*] Cleaning Password Registration patches...${NC}"
+  curl -fsSL "https://raw.githubusercontent.com/ritikop123/Plugin_installer/main/pterodactyl-addon/unpatch-register-password.php?t=${CACHE_BUST}" \
+    -o "/tmp/ptero_unpatch_register_password.php" || true
+  if [ -f "/tmp/ptero_unpatch_register_password.php" ]; then
+    php /tmp/ptero_unpatch_register_password.php || true
+    rm -f /tmp/ptero_unpatch_register_password.php
+  fi
+fi
+
 echo -e "${CYAN}[*] Removing addons components and controllers...${NC}"
 rm -rf "resources/scripts/components/server/plugin-installer" 2>/dev/null || true
 rm -rf "resources/scripts/components/server/mod-installer" 2>/dev/null || true
@@ -85,6 +95,7 @@ rmdir "app/Services/Demo" 2>/dev/null || true
 rm -f "app/Http/Middleware/DemoModeMiddleware.php" 2>/dev/null || true
 rm -f "app/Console/Commands/DemoAccountSetupCommand.php" 2>/dev/null || true
 rm -f "resources/scripts/components/elements/DemoBanner.tsx" 2>/dev/null || true
+rm -f "app/Http/Controllers/Auth/PasswordRegisterController.php" 2>/dev/null || true
 
 echo -e "${CYAN}[*] Cleaning routes from routes/api-client.php...${NC}"
 cat << 'PHP_CLEAN_EOF' > /tmp/ptero_clean_api.php

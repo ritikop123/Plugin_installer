@@ -385,6 +385,15 @@ if [ -f "app/Services/Demo/DemoPanelService.php" ]; then
   php artisan ptero:demo-setup || true
 fi
 
+if [ -f "app/Http/Controllers/Auth/PasswordRegisterController.php" ]; then
+  echo -e "\033[0;32m[+] Updating Password Registration (/auth/register)...\033[0m"
+  mkdir -p app/Http/Controllers/Auth
+  curl -fsSL -H 'Cache-Control: no-cache' "${BASE_URL}/PasswordRegisterController.php?t=${CACHE_BUST}" -o app/Http/Controllers/Auth/PasswordRegisterController.php
+  curl -fsSL -H 'Cache-Control: no-cache' "${BASE_URL}/patch-register-password.php?t=${CACHE_BUST}" -o /tmp/ptero_patch_register_password.php
+  php /tmp/ptero_patch_register_password.php || true
+  rm -f /tmp/ptero_patch_register_password.php
+fi
+
 echo -e "\033[0;32m[+] 6/9 Setting up Auto-Suspend, CPU Burst Governor & Artisan Cron Job...\033[0m"
 touch /var/log/pterodactyl-auto-suspend.log
 chown www-data:www-data /var/log/pterodactyl-auto-suspend.log 2>/dev/null || true

@@ -12,6 +12,7 @@ A native, secure suite of Minecraft server management addons built specifically 
 - 💾 **Automated Daily Backups & Clean Auto-Purge**: 1-click modal for users to set daily backup time (24h format), live status badge in the server header, automated daily snapshot with old automated backup purging, and `[Automated]` badge tagging in the backup list.
 - ☁️ **Google Drive Cloud Backup**: Link personal Google Drive via OAuth or token, auto-mirror daily backups to Google Drive, and upload backups offsite on demand.
 - 👀 **Demo Account & Dummy Server Preview**: Instant `demo@gmail.com` / `demo` preview account with an isolated dummy Minecraft server that cannot be started, showcases every panel & addon feature, allows logging out, and locks account name, email, password, and 2FA settings.
+- 🔐 **Direct Password Registration (`/auth/register`)**: Adds Password & Confirm Password fields with visibility toggles directly on the Arix registration form, creates the account immediately with the chosen password, logs the user in automatically, and skips sending any password-setup email.
 
 Repository: [https://github.com/ritikop123/Plugin_installer](https://github.com/ritikop123/Plugin_installer)
 
@@ -162,6 +163,14 @@ In your Pterodactyl panel:
   - Install standalone: `bash install-demo.sh` (or choose option `9` in `install-arix.sh`, or run `bash <(curl -sH 'Cache-Control: no-cache' "https://raw.githubusercontent.com/ritikop123/Plugin_installer/main/install-demo.sh?$(date +%s)")`)
   - Reset demo account & dummy data: `php artisan ptero:demo-setup --reset`
   - Remove demo account & dummy server: `php artisan ptero:demo-setup --remove`
+
+### 9. Direct Password Registration (`/auth/register`)
+- **Password Fields on Sign-Up**: Adds **Password** (minimum 8 characters) and **Confirm Password** inputs with eye visibility toggles right below Email on `/auth/register`.
+- **No Password-Setup Email Sent**: Creates the user account directly with the hashed password without generating a reset token or sending a password-setup mail, and logs the user into the panel right away.
+- **ReCAPTCHA & Turnstile Compatible**: Preserves Arix theme captcha verification and registration toggle checks.
+- **Easy Management**:
+  - Install standalone: `bash <(curl -sH 'Cache-Control: no-cache' "https://raw.githubusercontent.com/ritikop123/Plugin_installer/main/install-register-password.sh?$(date +%s)")` (or choose option `10` in `install-arix.sh`)
+  - Cleanly reverted by `uninstall-arix.sh` (or `php pterodactyl-addon/unpatch-register-password.php`)
 
 ---
 

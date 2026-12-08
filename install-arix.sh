@@ -87,13 +87,16 @@ HAS_EXISTING_WORLDS=false
 HAS_EXISTING_DEMO=false
 [ -f "app/Services/Demo/DemoPanelService.php" ] && HAS_EXISTING_DEMO=true
 
+HAS_EXISTING_REGISTER_PASSWORD=false
+[ -f "app/Http/Controllers/Auth/PasswordRegisterController.php" ] && HAS_EXISTING_REGISTER_PASSWORD=true
+
 # 4. Determine What to Install
 CHOICE="${1:-}"
 
 if [ -z "$CHOICE" ]; then
   if [ -t 0 ]; then
     echo -e "\n${BOLD}Select an installation option:${NC}"
-    echo -e "  ${CYAN}1)${NC} ${BOLD}All: Plugins + Mods + Modpacks + Software + Options + Players + Worlds + Demo Preview${NC} ${GREEN}(Recommended)${NC}"
+    echo -e "  ${CYAN}1)${NC} ${BOLD}All: Plugins + Mods + Modpacks + Software + Options + Players + Worlds + Demo Preview + Password Register${NC} ${GREEN}(Recommended)${NC}"
     echo -e "  ${CYAN}2)${NC} Plugin Installer only (/plugins)"
     echo -e "  ${CYAN}3)${NC} Mods Installer only (/mods)"
     echo -e "  ${CYAN}4)${NC} Modpacks Installer only (/modpacks)"
@@ -102,8 +105,9 @@ if [ -z "$CHOICE" ]; then
     echo -e "  ${CYAN}7)${NC} Player Manager only (/players)"
     echo -e "  ${CYAN}8)${NC} World Manager only (/worlds & /world)"
     echo -e "  ${CYAN}9)${NC} Demo Account & Dummy Server Preview (demo@gmail.com / demo)"
-    echo -e "  ${CYAN}10)${NC} Uninstall All"
-    read -r -p "Enter choice [1-10] (Default: 1): " USER_INPUT
+    echo -e "  ${CYAN}10)${NC} Password Registration only (/auth/register direct password, no setup email)"
+    echo -e "  ${CYAN}11)${NC} Uninstall All"
+    read -r -p "Enter choice [1-11] (Default: 1): " USER_INPUT
     USER_INPUT="${USER_INPUT:-1}"
     case "$USER_INPUT" in
       1) CHOICE="all" ;;
@@ -115,7 +119,8 @@ if [ -z "$CHOICE" ]; then
       7) CHOICE="players" ;;
       8) CHOICE="worlds" ;;
       9) CHOICE="demo" ;;
-      10) CHOICE="uninstall" ;;
+      10) CHOICE="register-password" ;;
+      11) CHOICE="uninstall" ;;
       *) CHOICE="all" ;;
     esac
   else
@@ -125,6 +130,7 @@ if [ -z "$CHOICE" ]; then
 fi
 
 INSTALL_DEMO=false
+INSTALL_REGISTER_PASSWORD=false
 case "$CHOICE" in
   all|both)
     INSTALL_PLUGINS=true
@@ -135,7 +141,8 @@ case "$CHOICE" in
     INSTALL_PLAYERS=true
     INSTALL_WORLDS=true
     INSTALL_DEMO=true
-    echo -e "${GREEN}[*] Selected mode: Installing ALL addons (Plugins + Mods + Modpacks + Software + Options + Players + Worlds + Demo Preview)...${NC}"
+    INSTALL_REGISTER_PASSWORD=true
+    echo -e "${GREEN}[*] Selected mode: Installing ALL addons (Plugins + Mods + Modpacks + Software + Options + Players + Worlds + Demo Preview + Password Register)...${NC}"
     ;;
   plugins|plugin)
     INSTALL_PLUGINS=true
@@ -218,6 +225,17 @@ case "$CHOICE" in
     INSTALL_DEMO=true
     echo -e "${GREEN}[*] Selected mode: Installing Demo Account & Dummy Server Preview...${NC}"
     ;;
+  register|register-password|auth-register)
+    INSTALL_PLUGINS=false
+    INSTALL_MODS=false
+    INSTALL_MODPACKS=false
+    INSTALL_SOFTWARE=false
+    INSTALL_OPTIONS=false
+    INSTALL_PLAYERS=false
+    INSTALL_WORLDS=false
+    INSTALL_REGISTER_PASSWORD=true
+    echo -e "${GREEN}[*] Selected mode: Installing Password Registration (/auth/register direct password, no email)...${NC}"
+    ;;
   uninstall)
     echo -e "${YELLOW}[*] Selected mode: Uninstalling addons...${NC}"
     bash <(curl -sH 'Cache-Control: no-cache' "https://raw.githubusercontent.com/ritikop123/Plugin_installer/main/uninstall-arix.sh?$(date +%s)")
@@ -232,6 +250,7 @@ case "$CHOICE" in
     INSTALL_PLAYERS=true
     INSTALL_WORLDS=true
     INSTALL_DEMO=true
+    INSTALL_REGISTER_PASSWORD=true
     echo -e "${GREEN}[*] Defaulting to: Installing ALL addons...${NC}"
     ;;
 esac
@@ -277,6 +296,11 @@ if [ "$INSTALL_DEMO" = true ] || [ "$HAS_EXISTING_DEMO" = true ]; then
   ENABLE_DEMO=true
 fi
 
+ENABLE_REGISTER_PASSWORD=false
+if [ "$INSTALL_REGISTER_PASSWORD" = true ] || [ "$HAS_EXISTING_REGISTER_PASSWORD" = true ]; then
+  ENABLE_REGISTER_PASSWORD=true
+fi
+
 # 5. Create Safe Backup
 BACKUP_DIR="/var/backups/arix-addon-installer/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$BACKUP_DIR"
@@ -299,6 +323,9 @@ cp "$ROUTES_PHP" "$BACKUP_DIR/api-client.php"
 [ -f "resources/scripts/api/getServers.ts" ] && cp "resources/scripts/api/getServers.ts" "$BACKUP_DIR/getServers.ts" || true
 [ -f "resources/scripts/plugins/Websocket.ts" ] && cp "resources/scripts/plugins/Websocket.ts" "$BACKUP_DIR/Websocket.ts" || true
 [ -f "resources/scripts/components/App.tsx" ] && cp "resources/scripts/components/App.tsx" "$BACKUP_DIR/App.tsx" || true
+[ -f "routes/auth.php" ] && cp "routes/auth.php" "$BACKUP_DIR/auth.php" || true
+[ -f "resources/scripts/components/auth/RegisterContainer.tsx" ] && cp "resources/scripts/components/auth/RegisterContainer.tsx" "$BACKUP_DIR/RegisterContainer.tsx" || true
+[ -f "resources/scripts/api/auth/register.ts" ] && cp "resources/scripts/api/auth/register.ts" "$BACKUP_DIR/register.ts" || true
 
 echo -e "${GREEN}[✓] Backup created at: ${BACKUP_DIR}${NC}"
 
@@ -328,7 +355,10 @@ rollback() {
   [ -f "$BACKUP_DIR/getServers.ts" ] && cp "$BACKUP_DIR/getServers.ts" "resources/scripts/api/getServers.ts" 2>/dev/null || true
   [ -f "$BACKUP_DIR/Websocket.ts" ] && cp "$BACKUP_DIR/Websocket.ts" "resources/scripts/plugins/Websocket.ts" 2>/dev/null || true
   [ -f "$BACKUP_DIR/App.tsx" ] && cp "$BACKUP_DIR/App.tsx" "resources/scripts/components/App.tsx" 2>/dev/null || true
-  rm -f /tmp/ptero_clean_api.php /tmp/ptero_reg_api.php /tmp/ptero_reg_routes.php /tmp/ptero_patch_auto_suspend.php /tmp/ptero_patch_demo.php
+  [ -f "$BACKUP_DIR/auth.php" ] && cp "$BACKUP_DIR/auth.php" "routes/auth.php" 2>/dev/null || true
+  [ -f "$BACKUP_DIR/RegisterContainer.tsx" ] && cp "$BACKUP_DIR/RegisterContainer.tsx" "resources/scripts/components/auth/RegisterContainer.tsx" 2>/dev/null || true
+  [ -f "$BACKUP_DIR/register.ts" ] && cp "$BACKUP_DIR/register.ts" "resources/scripts/api/auth/register.ts" 2>/dev/null || true
+  rm -f /tmp/ptero_clean_api.php /tmp/ptero_reg_api.php /tmp/ptero_reg_routes.php /tmp/ptero_patch_auto_suspend.php /tmp/ptero_patch_demo.php /tmp/ptero_patch_register_password.php
   chmod -R 755 public 2>/dev/null || true
   chown -R www-data:www-data "$PTERO_DIR" 2>/dev/null || chown -R nginx:nginx "$PTERO_DIR" 2>/dev/null || true
   echo -e "${YELLOW}[!] Original files restored from ${BACKUP_DIR}.${NC}"
@@ -1031,6 +1061,20 @@ if [ "$ENABLE_DEMO" = true ]; then
   php artisan ptero:demo-setup "${DEMO_CMD_ARGS[@]}"
 fi
 
+if [ "$ENABLE_REGISTER_PASSWORD" = true ]; then
+  echo -e "${CYAN}[*] Installing Password Registration (/auth/register direct password, no email)...${NC}"
+  mkdir -p "app/Http/Controllers/Auth"
+  fetch_addon_file "PasswordRegisterController.php" "app/Http/Controllers/Auth/PasswordRegisterController.php"
+
+  rm -f "/tmp/ptero_patch_register_password.php"
+  fetch_addon_file "patch-register-password.php" "/tmp/ptero_patch_register_password.php"
+  php /tmp/ptero_patch_register_password.php
+  rm -f /tmp/ptero_patch_register_password.php
+
+  [ -f "routes/auth.php" ] && php -l "routes/auth.php"
+  php -l "app/Http/Controllers/Auth/PasswordRegisterController.php"
+fi
+
 # 13. Rebuild Frontend Assets
 echo -e "${CYAN}[*] Building production frontend assets (yarn build:production)...${NC}"
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=4096}"
@@ -1159,6 +1203,11 @@ if [ "$ENABLE_DEMO" = true ]; then
   echo -e "• ${CYAN}Demo Preview Account${NC}: Email=${BOLD}${DEMO_ACCOUNT_EMAIL:-demo@gmail.com}${NC}, Password=${BOLD}${DEMO_ACCOUNT_PASSWORD:-demo}${NC}"
   echo -e "  Opens an isolated dummy server (cannot be started), allows full feature preview & logout, and locks name/email/password/2FA."
   echo -e "  Manage anytime with: ${CYAN}php artisan ptero:demo-setup [--reset|--remove]${NC}"
+fi
+
+if [ "$ENABLE_REGISTER_PASSWORD" = true ]; then
+  echo -e "• ${CYAN}Password Registration${NC}: Active on ${BOLD}/auth/register${NC}"
+  echo -e "  Users choose Password & Confirm Password directly on sign-up and log in immediately (no password-setup email sent)."
 fi
 
 echo ""
